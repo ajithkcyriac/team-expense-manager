@@ -16,6 +16,11 @@ updates:
   - package-ecosystem: docker
     directories: [/apps/api, /apps/web]
     schedule: { interval: weekly, day: monday }
+    ignore:
+      # Move Node majors by hand, together with .nvmrc (used by CI and local development), and only
+      # to even-numbered LTS releases.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

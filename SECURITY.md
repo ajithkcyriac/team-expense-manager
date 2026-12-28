@@ -22,7 +22,7 @@ Email the maintainer rather than opening a public issue. Include what you found 
 | Secrets | Server-side only: none reach the browser bundle (checked by searching the build). `.env` is git-ignored and Docker-ignored. In production the API refuses to start with example or patterned secrets, a short database password, insecure cookies on an https `APP_URL`, or debug logging. Logs hide cookies and signed-link signatures. |
 | Database | Postgres is on an internal Docker network with no internet access and no published port. The app logs in as its own role: it owns the expenses database but isn't a superuser, so it can't run programs or read server files, and it can't connect to other databases. Queries time out after 30 s. |
 | Containers | The app containers run as a non-root user, with all Linux capabilities dropped; every container has `no-new-privileges`. Only the web app's port is published, and only on loopback, for Caddy. |
-| Dependencies | `npm audit` is clean (two transitive packages are pinned to fixed versions with `overrides`). Dependabot opens weekly update PRs. CI runs the tests and `npm audit`, and scans the full Git history for secrets with gitleaks. |
+| Dependencies | `npm audit` is clean. Three transitive packages are pinned to fixed versions with `overrides` in `package.json`: uuid and unzipper (both via exceljs), and esbuild (via drizzle-kit). The unzipper pin ([GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464)) breaks exceljs's streaming reader (`stream.xlsx.WorkbookReader`). The app only writes spreadsheets, so nothing is affected; to read one, use `workbook.xlsx.load`. Dependabot opens weekly update PRs; Node major versions are moved by hand, keeping `.nvmrc` and the Dockerfiles the same. CI runs the tests and `npm audit`, and scans the full Git history for secrets with gitleaks. |
 | Debug | Production builds only: no source maps in the browser, no stack traces in API answers, `MAIL_LOG` and demo data refused in production. |
 
 ## Audit, December 2026
@@ -41,7 +41,7 @@ Email the maintainer rather than opening a public issue. Include what you found 
 | 10 | CORS | ✅ Not enabled: same-origin only, through the web app's `/api` proxy. Origin checks added for writes. R2 bucket CORS is limited to the app's address (see README). |
 | 11 | Security headers | ✅ **Added** on pages; API headers tightened. |
 | 12 | Debug mode | ✅ Off in production builds, and refused in production config. |
-| 13 | Dependencies | ✅ **Fixed** every advisory `npm audit` reported (uuid via exceljs, esbuild via drizzle-kit), and updated packages within their current versions. `npm audit`: 0 vulnerabilities. |
+| 13 | Dependencies | ✅ **Fixed** every advisory `npm audit` reported (uuid via exceljs, esbuild via drizzle-kit; unzipper via exceljs added 28 Dec), and updated packages within their current versions. `npm audit`: 0 vulnerabilities. |
 | 14 | Unused code | ✅ **Removed** `@fastify/sensible` (unused) and a duplicate `zod` dependency in the web app. |
 | 15 | Exposed files | ✅ `/.env`, `/.git`, `package.json`, source maps and path-traversal probes all return 404 or 401. |
 | 16 | Database access | ✅ **Added** a least-privilege app role and an internal-only network. |
