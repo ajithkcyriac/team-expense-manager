@@ -9,7 +9,7 @@ Installable on phones and desktops (PWA). Standard package: 1 admin + 4 members.
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Login, temporary passwords, team & seat limit, categories, projects (create / close / delete with 30-day recycle bin / restore), debit & credit entries, filters, dashboard | **Done** |
-| 2 | Receipt photos and payment proof (Cloudflare R2 or server disk), Excel / PDF reports (individual, team, category-wise; day, month, whole project, date range), forgot-password email (Resend), offline app shell and install button | **Done** |
+| 2 | Receipt photos and payment proof (Cloudflare R2 or server disk), Excel / PDF reports (individual, team, category-wise; day, month, whole project, date range), forgot-password email (Amazon SES or Resend), offline app shell and install button | **Done** |
 | 3 | Oracle Cloud deployment, nightly backups to R2, restore drill | Next |
 
 ## Stack
@@ -105,9 +105,17 @@ For Cloudflare R2:
 
 Files of deleted entries and projects are removed from the bucket when the 30-day recycle bin is purged.
 
-### Forgot-password email (Resend)
+### Forgot-password email (Amazon SES or Resend)
 
-Verify your sending domain in Resend, then set `RESEND_API_KEY`, `MAIL_FROM` (e.g. `Expenses <no-reply@example.com>`) and `APP_URL`. Without them the login page tells people to ask the admin, who can still reset passwords from Team & access. For local development, `MAIL_LOG=true` prints the email, link included, to the API console instead.
+Pick one service. Without one, the login page tells people to ask the admin, who can still reset passwords from Team & access. For local development, `MAIL_LOG=true` prints the email, link included, to the API console instead.
+
+**Amazon SES**
+1. In SES, verify the sending domain (Identities > Create identity > Domain, with Easy DKIM). Add the three DKIM CNAME records it shows at your DNS provider.
+2. Request production access. Until then, SES only delivers to addresses you have verified one by one.
+3. Give the API permission to send. Either attach an IAM role to the EC2 instance, or create an IAM user with keys and put them in `SES_ACCESS_KEY_ID` / `SES_SECRET_ACCESS_KEY`. Either way, allow only `ses:SendEmail` on that identity. With a role, run `aws ec2 modify-instance-metadata-options --instance-id <id> --http-put-response-hop-limit 2` so the container can reach it.
+4. Set `SES_REGION`, `MAIL_FROM` (e.g. `Expenses <no-reply@expenses.example.com>`) and `APP_URL`.
+
+**Resend:** verify your sending domain in Resend, then set `RESEND_API_KEY`, `MAIL_FROM` and `APP_URL`.
 
 ## Project rules
 

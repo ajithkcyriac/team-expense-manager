@@ -3,7 +3,7 @@
 name: team-expense-manager
 
 # backend: database traffic only, no internet access. frontend: the web app, the API, and the
-# API's outgoing calls (R2, Resend, the breached-password check).
+# API's outgoing calls (R2, SES or Resend, the breached-password check).
 networks:
   backend:
     internal: true

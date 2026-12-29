@@ -86,8 +86,8 @@ Everyone is signed out, and every file link stops working. Nothing else is lost.
 
 The database isn't reachable from outside the server, but rotate anyway.
 
-**R2 keys or the Resend key**
-1. Revoke the key in the Cloudflare or Resend dashboard.
+**R2 keys, SES keys or the Resend key**
+1. Revoke the key in the Cloudflare, AWS IAM or Resend console.
 2. Create a new one, put it in `.env`, and restart the API.
 
 **A secret committed to Git by mistake**
