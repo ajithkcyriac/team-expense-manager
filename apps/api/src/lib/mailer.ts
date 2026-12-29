@@ -1,3 +1,4 @@
+import { SESv2Client, SendEmailCommand, type SendEmailCommandInput } from "@aws-sdk/client-sesv2";
 import type { Env } from "../env.js";
 
 export interface MailMessage {
@@ -26,8 +27,53 @@ export function resendMailer(apiKey: string, from: string): Mailer {
   };
 }
 
+/** The part of the SES client the mailer uses, so tests can pass a fake. */
+export interface SesSender {
+  send(command: SendEmailCommand, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
+}
+
+/**
+ * Sends through Amazon SES's HTTPS API (port 443). Credentials come from SES_ACCESS_KEY_ID /
+ * SES_SECRET_ACCESS_KEY when set, otherwise from the standard AWS chain (for example the EC2
+ * instance's IAM role).
+ */
+export function sesMailer(client: SesSender, from: string, configurationSet?: string): Mailer {
+  return {
+    async send(m) {
+      const input: SendEmailCommandInput = {
+        FromEmailAddress: from,
+        Destination: { ToAddresses: [m.to] },
+        Content: {
+          Simple: {
+            Subject: { Data: m.subject, Charset: "UTF-8" },
+            Body: { Text: { Data: m.text, Charset: "UTF-8" }, Html: { Data: m.html, Charset: "UTF-8" } },
+          },
+        },
+        ...(configurationSet ? { ConfigurationSetName: configurationSet } : {}),
+      };
+      try {
+        await client.send(new SendEmailCommand(input), { abortSignal: AbortSignal.timeout(10_000) });
+      } catch (err) {
+        const name = err instanceof Error ? err.name : "Error";
+        const message = err instanceof Error ? err.message : String(err);
+        throw new Error(`Amazon SES refused the email: ${name}: ${message}`);
+      }
+    },
+  };
+}
+
+export function sesClient(env: Env): SESv2Client {
+  return new SESv2Client({
+    region: env.SES_REGION,
+    ...(env.SES_ACCESS_KEY_ID && env.SES_SECRET_ACCESS_KEY
+      ? { credentials: { accessKeyId: env.SES_ACCESS_KEY_ID, secretAccessKey: env.SES_SECRET_ACCESS_KEY } }
+      : {}),
+  });
+}
+
 /** Null when no email service is configured: "Forgot password?" then tells people to ask the admin. */
 export function createMailer(env: Env): Mailer | null {
+  if (env.SES_REGION && env.MAIL_FROM) return sesMailer(sesClient(env), env.MAIL_FROM, env.SES_CONFIGURATION_SET);
   if (env.RESEND_API_KEY && env.MAIL_FROM) return resendMailer(env.RESEND_API_KEY, env.MAIL_FROM);
   if (env.MAIL_LOG && env.NODE_ENV !== "production") return logMailer();
   return null;

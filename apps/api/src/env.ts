@@ -45,8 +45,19 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_FORCE_PATH_STYLE: bool.default(false),
 
-  /** Password-reset emails: leave RESEND_API_KEY empty to keep resets admin-only. */
+  /**
+   * Emails (password resets, lockout alerts): set either RESEND_API_KEY, or SES_REGION for Amazon
+   * SES. Leave both empty to keep resets admin-only.
+   */
   RESEND_API_KEY: z.string().optional(),
+  /** Amazon SES region holding the verified sending domain, e.g. ap-south-1. */
+  SES_REGION: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, "SES_REGION must be an AWS region such as ap-south-1").optional(),
+  /** Optional: keys of an IAM user allowed only ses:SendEmail. Leave empty to use the server's IAM role. */
+  SES_ACCESS_KEY_ID: z.string().optional(),
+  SES_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Optional SES configuration set (bounce/complaint tracking). */
+  SES_CONFIGURATION_SET: z.string().optional(),
+  /** Sender, e.g. "Team Expenses <no-reply@expenses.example.com>"; its domain must be verified with the provider. */
   MAIL_FROM: z.string().optional(),
   /** Development only: print emails to the API log instead of sending them. */
   MAIL_LOG: bool.default(false),
@@ -91,11 +102,19 @@ function checkCombinations(env: Env): string[] {
       if (!env[k]) problems.push(`  ${k}: required when STORAGE_DRIVER=s3`);
     }
   }
-  if (env.MAIL_LOG && env.NODE_ENV === "production") problems.push("  MAIL_LOG: development only; set RESEND_API_KEY to send real emails");
+  if (env.MAIL_LOG && env.NODE_ENV === "production") problems.push("  MAIL_LOG: development only; set SES_REGION or RESEND_API_KEY to send real emails");
   if (env.MAIL_LOG && !env.APP_URL) problems.push("  APP_URL: required when MAIL_LOG is set (used in reset links)");
-  if (env.RESEND_API_KEY) {
-    if (!env.MAIL_FROM) problems.push("  MAIL_FROM: required when RESEND_API_KEY is set");
-    if (!env.APP_URL) problems.push("  APP_URL: required when RESEND_API_KEY is set (used in reset links)");
+  if (env.RESEND_API_KEY && env.SES_REGION) problems.push("  RESEND_API_KEY / SES_REGION: choose one email service, not both");
+  if (Boolean(env.SES_ACCESS_KEY_ID) !== Boolean(env.SES_SECRET_ACCESS_KEY)) {
+    problems.push("  SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY: set both, or neither to use the server's IAM role");
+  }
+  if ((env.SES_ACCESS_KEY_ID || env.SES_CONFIGURATION_SET) && !env.SES_REGION) {
+    problems.push("  SES_REGION: required when other SES_ settings are set");
+  }
+  for (const [key, set] of [["RESEND_API_KEY", env.RESEND_API_KEY], ["SES_REGION", env.SES_REGION]] as const) {
+    if (!set) continue;
+    if (!env.MAIL_FROM) problems.push(`  MAIL_FROM: required when ${key} is set`);
+    if (!env.APP_URL) problems.push(`  APP_URL: required when ${key} is set (used in reset links)`);
   }
   return problems;
 }
