@@ -55,6 +55,8 @@ Edit `apps/api/src/db/schema.ts`, then `npm run db:generate -w @tem/api` and com
 
 ## Deploy (Docker Compose)
 
+**expenses.huettun.com** runs on LunreServer, behind Lunre's Caddy, from images that GitHub Actions builds. The setup is in [deploy/lunre-server/README.md](deploy/lunre-server/README.md). The steps below are for a server of its own.
+
 ```bash
 cp .env.example .env            # fill in POSTGRES_PASSWORD, POSTGRES_SUPERUSER_PASSWORD, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
 docker compose up -d --build
