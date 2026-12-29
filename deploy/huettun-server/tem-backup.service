@@ -1,0 +1,10 @@
+[Unit]
+Description=Team Expense Manager backup (database and receipts)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/ubuntu/team-expense-manager/deploy/huettun-server/tem-backup.sh
+Nice=10
+IOSchedulingClass=idle

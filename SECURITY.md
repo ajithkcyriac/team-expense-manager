@@ -105,3 +105,7 @@ GitHub push protection blocks most known key formats before they land.
 - [ ] Settings > Advanced Security: turn on the dependency graph, Dependabot alerts and Dependabot security updates.
 - [ ] Make the GitHub repository private.
 - [ ] Server: SSH keys only, firewall allows 22/80/443 only, automatic security updates on.
+- [ ] On the Huettun web server (deploy/huettun-server):
+  - SES identity verified;
+  - `tem-backup.timer` enabled, with copies arriving in `huettun-backup`;
+  - a copy of `.env` kept somewhere safe.
