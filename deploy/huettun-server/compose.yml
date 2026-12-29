@@ -1,0 +1,80 @@
+# Team Expense Manager on the shared Huettun web server (AWS account "Huettun", ap-southeast-2),
+# next to hardosoft, huettun, central-apps and the other Compose projects in /home/ubuntu.
+#
+# The server's own Caddy (systemd) serves expenses.huettun.com and proxies it to the web app on
+# 127.0.0.1:8096. Port 8090 is taken by huettun.com, so don't use this app's usual default here.
+# Images come from GitHub Actions (.github/workflows/images.yml); never build them on this server.
+# Memory is capped so the other apps keep theirs. See README.md in this folder.
+name: team-expense-manager
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+networks:
+  # Database traffic only, no internet access.
+  backend:
+    internal: true
+  # Web app <-> API, and the API's outgoing calls (SES, the breached-password check).
+  frontend: {}
+
+services:
+  db:
+    <<: *common
+    # The same image hardosoft and huettun use, so it takes no extra disk.
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-expenses}
+      # Superuser: only used to create the database and the app's own login (deploy/db-init).
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD in .env}
+      # The app's login: owns the expenses database, not a superuser.
+      APP_DB_USER: ${POSTGRES_USER:-expenses}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ${TEM_DATA_DIR:-/home/ubuntu/team-expense-manager-data}/postgres:/var/lib/postgresql/data
+      - ../db-init:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    <<: *common
+    image: ${TEM_IMAGE_PREFIX:-ghcr.io/ajithkcyriac/team-expense-manager}-api:${TEM_TAG:-main}
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-expenses}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-expenses}
+      STORAGE_DIR: /app/data/uploads
+      # Caddy -> web app -> API: the web app passes Caddy's X-Forwarded-For through unchanged.
+      TRUST_PROXY_HOPS: "1"
+      # The superuser password is for the database container only.
+      POSTGRES_SUPERUSER_PASSWORD: ""
+    volumes:
+      # Receipts with STORAGE_DRIVER=local. Must be writable by the image's "app" user (see README).
+      - ${TEM_DATA_DIR:-/home/ubuntu/team-expense-manager-data}/uploads:/app/data/uploads
+    networks: [backend, frontend]
+    cap_drop: [ALL]
+    mem_limit: 320m
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *common
+    image: ${TEM_IMAGE_PREFIX:-ghcr.io/ajithkcyriac/team-expense-manager}-web:${TEM_TAG:-main}
+    environment:
+      # Not a secret: lets the page's Content-Security-Policy allow uploads to an R2 bucket.
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+    ports:
+      # Loopback only: the server's Caddy is the way in.
+      - "127.0.0.1:${WEB_PORT:-8096}:3000"
+    networks: [frontend]
+    cap_drop: [ALL]
+    mem_limit: 320m
+    depends_on:
+      - api
