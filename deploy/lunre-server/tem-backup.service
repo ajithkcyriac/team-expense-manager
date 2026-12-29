@@ -1,0 +1,10 @@
+[Unit]
+Description=Team Expense Manager database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/team-expense-manager/deploy/lunre-server/tem-backup.sh
+Nice=10
+IOSchedulingClass=idle
