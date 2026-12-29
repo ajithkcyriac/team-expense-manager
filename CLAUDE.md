@@ -10,6 +10,5 @@
 - Keep touch targets at least 44px and check every screen at 390px wide.
 - Receipt files go browser → storage through signed links (`Storage` in `apps/api/src/lib/storage.ts`); the API only signs, checks (`head`) and records them. Don't stream file bytes through the API in s3 mode.
 - The service worker (`apps/web/public/sw.js`) must never cache `/api/*`. Bump its `VERSION` when changing what it caches.
-- Production for expenses.huettun.com is `deploy/lunre-server` (shared with Lunre, ARM64 images from `.github/workflows/images.yml`). Never build images on that server, and keep every Lunre-side change in Lunre's deploy source.
 - Security: read SECURITY.md before touching sign-in, sessions, headers or the CSP (`apps/web/src/proxy.ts`). New secrets go in the API's env schema only, never `NEXT_PUBLIC_*`.
 
