@@ -161,11 +161,14 @@ describe("guessing passwords", () => {
 });
 
 describe("new passwords", () => {
+  // Passwords are only changed in the app when replacing a temporary one, so start from an admin reset.
   let api: ReturnType<typeof client>;
+  let temp: string;
   beforeAll(async () => {
-    api = client(ctx.app, await login(ctx.app, MEMBER.email, MEMBER.password, freshIp()));
+    temp = (await admin.post(`/users/${memberId}/reset-password`)).body.tempPassword;
+    api = client(ctx.app, await login(ctx.app, MEMBER.email, temp, freshIp()));
   });
-  const change = (newPassword: string) => api.post("/auth/change-password", { currentPassword: MEMBER.password, newPassword });
+  const change = (newPassword: string) => api.post("/auth/change-password", { currentPassword: temp, newPassword });
 
   it.each([
     ["short", "short-pw-1", /At least 12 characters/],
@@ -183,11 +186,33 @@ describe("new passwords", () => {
   });
 
   it("accepts a passphrase and signs out the person's other devices", async () => {
-    const other = client(ctx.app, await login(ctx.app, MEMBER.email, MEMBER.password, freshIp()));
+    const other = client(ctx.app, await login(ctx.app, MEMBER.email, temp, freshIp()));
     const res = await change("lantern-quill-fjord-48");
     expect(res.status).toBe(200);
-    expect((await other.get("/projects")).status).toBe(401);
+    expect((await other.get("/auth/me")).status).toBe(401);
     MEMBER.password = "lantern-quill-fjord-48";
+  });
+
+  it("refuses a change once the password is the person's own: that is what Forgot password is for", async () => {
+    const cookie = await login(ctx.app, MEMBER.email, MEMBER.password, freshIp());
+    // Its own address: the tests above used up this route's per-address limit.
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: "/auth/change-password",
+      headers: { cookie },
+      payload: { currentPassword: MEMBER.password, newPassword: "harbour-violet-57-quartz" },
+      remoteAddress: freshIp(),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe("use_forgot_password");
+    expect((await signIn(MEMBER.email, MEMBER.password)).statusCode).toBe(200);
+  });
+
+  it("points the admin to Forgot password for their own account", async () => {
+    const me = (await admin.get("/auth/me")).body.user;
+    const res = await admin.post(`/users/${me.id}/reset-password`);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("use_forgot_password");
   });
 
   it("checks passwords set from a reset link too", async () => {

@@ -216,10 +216,17 @@ export async function authRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  /**
+   * Only for replacing a temporary password (from the admin) at first sign-in. Anyone else changes
+   * their password with Forgot password on the sign-in page, so a stolen session alone can't.
+   */
   app.post(
     "/change-password",
     { config: { allowDuringPasswordChange: true, rateLimit: { max: 10, timeWindow: "15 minutes" } } },
     async (req, reply) => {
+      if (!req.authUser.mustChangePassword) {
+        throw new HttpError(403, "use_forgot_password", "To change your password, sign out and use Forgot password on the sign-in page");
+      }
       const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
       const [user] = await db.select().from(users).where(eq(users.id, req.authUser.id)).limit(1);
       if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {

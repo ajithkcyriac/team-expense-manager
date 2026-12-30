@@ -89,7 +89,7 @@ export async function userRoutes(app: FastifyInstance) {
   app.post("/:id/reset-password", { preHandler: app.requireAdmin }, async (req) => {
     const { id } = idParam.parse(req.params);
     if (id === req.authUser.id) {
-      throw badRequest("use_change_password", "Use Change password for your own account");
+      throw badRequest("use_forgot_password", "For your own account, sign out and use Forgot password on the sign-in page");
     }
     const tempPassword = temporaryPassword();
     const [updated] = await db

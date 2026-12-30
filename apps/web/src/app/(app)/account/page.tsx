@@ -18,7 +18,6 @@ export default function AccountPage() {
   const user = me.data!;
   const links = [
     { href: "/projects", label: "Projects" },
-    { href: "/change-password", label: "Change password" },
     ...(user.role === "admin" ? [{ href: "/team", label: "Team & access" }, { href: "/categories", label: "Categories" }] : []),
   ];
   async function signOut() {

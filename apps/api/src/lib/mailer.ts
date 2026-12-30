@@ -123,13 +123,13 @@ export function lockoutEmail(opts: { name: string; company: string; appUrl?: str
       `Someone entered the wrong password for your ${company} account five times, so sign-in is paused for 15 minutes.`,
       "",
       `If that was you, wait 15 minutes and try again, or use "Forgot password?"${where}.`,
-      "If it wasn't you, someone may be guessing your password: once you're signed in, change your password and choose \"Sign out other devices\" on your Account page, or ask your admin to reset it.",
+      "If it wasn't you, someone may be guessing your password: use \"Forgot password?\" on the sign-in page to set a new one, then choose \"Sign out other devices\" on your Account page, or ask your admin to reset it.",
     ].join("\n"),
     html: `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1c2733;max-width:480px">
 <p>Hi ${escape(name)},</p>
 <p>Someone entered the wrong password for your ${escape(company)} account five times, so sign-in is paused for 15 minutes.</p>
 <p>If that was you, wait 15 minutes and try again, or use "Forgot password?"${escape(where)}.</p>
-<p>If it wasn't you, someone may be guessing your password: once you're signed in, change your password and choose "Sign out other devices" on your Account page, or ask your admin to reset it.</p>
+<p>If it wasn't you, someone may be guessing your password: use "Forgot password?" on the sign-in page to set a new one, then choose "Sign out other devices" on your Account page, or ask your admin to reset it.</p>
 </div>`,
   };
 }
