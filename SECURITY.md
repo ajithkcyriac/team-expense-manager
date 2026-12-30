@@ -38,7 +38,7 @@ Email the maintainer rather than opening a public issue. Include what you found 
 | 7 | XSS | ✅ **Added** a nonce-based CSP. No raw-HTML rendering anywhere. |
 | 8 | Rate limiting | ✅ **Fixed:** limits were keyed to whatever IP the client claimed in `X-Forwarded-For`. They now use the address Caddy saw (`TRUST_PROXY_HOPS`). Added a global limit and per-email lockout. |
 | 9 | API endpoints | ✅ Default-deny, body size limits, plain 404s, generic 500s. |
-| 10 | CORS | ✅ Not enabled: same-origin only, through the web app's `/api` proxy. Origin checks added for writes. R2 bucket CORS is limited to the app's address (see README). |
+| 10 | CORS | ✅ Not enabled: same-origin only, through the web app's `/api` proxy. Origin checks added for writes. The receipts bucket's CORS is limited to the app's address (see README). |
 | 11 | Security headers | ✅ **Added** on pages; API headers tightened. |
 | 12 | Debug mode | ✅ Off in production builds, and refused in production config. |
 | 13 | Dependencies | ✅ **Fixed** every advisory `npm audit` reported (uuid via exceljs, esbuild via drizzle-kit; unzipper via exceljs added 28 Dec), and updated packages within their current versions. `npm audit`: 0 vulnerabilities. |
@@ -86,7 +86,7 @@ Everyone is signed out, and every file link stops working. Nothing else is lost.
 
 The database isn't reachable from outside the server, but rotate anyway.
 
-**R2 keys, SES keys or the Resend key**
+**R2 keys, SES keys or the Resend key** (none are used on the Huettun server: S3 and SES go through the server's IAM role)
 1. Revoke the key in the Cloudflare, AWS IAM or Resend console.
 2. Create a new one, put it in `.env`, and restart the API.
 
@@ -101,7 +101,7 @@ GitHub push protection blocks most known key formats before they land.
 - [ ] `.env`: random `JWT_SECRET`, `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` (each from `openssl rand -hex 24` or longer); `COOKIE_SECURE=true`; `APP_URL` set to the exact https address.
 - [ ] Remove `ADMIN_PASSWORD` from `.env` after the admin's first sign-in.
 - [ ] Caddy in front (HTTPS), using the snippet in the README.
-- [ ] The R2 bucket is private, its CORS allows only the app's address, and the API token only has access to that bucket.
+- [ ] The receipts bucket is private, its CORS allows only the app's address, and the API's IAM role or token only has access to that bucket.
 - [ ] Settings > Advanced Security: turn on the dependency graph, Dependabot alerts and Dependabot security updates.
 - [ ] Make the GitHub repository private.
 - [ ] Server: SSH keys only, firewall allows 22/80/443 only, automatic security updates on.

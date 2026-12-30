@@ -51,3 +51,30 @@ describe.skipIf(!endpoint)("S3 / R2 storage driver", () => {
     expect(await storage.head(key)).toBeNull();
   });
 });
+
+describe("Amazon S3 links", () => {
+  const env = loadEnv({
+    NODE_ENV: "test",
+    DATABASE_URL: "postgres://unused",
+    JWT_SECRET: "test-secret-test-secret-test-secret-123",
+    STORAGE_DRIVER: "s3",
+    S3_REGION: "ap-southeast-2",
+    S3_BUCKET: "huettun-expenses-receipts",
+    // Signing needs some keys; nothing here reaches AWS.
+    S3_ACCESS_KEY_ID: "AKIAIOSFODNN7EXAMPLE",
+    S3_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  });
+
+  it("go to the bucket's own regional address, which the page's CSP allows", async () => {
+    const url = new URL((await s3Storage(env).uploadTarget("entries/abc/x.jpg", "image/jpeg")).url);
+    expect(url.host).toBe("huettun-expenses-receipts.s3.ap-southeast-2.amazonaws.com");
+    expect(url.pathname).toBe("/entries/abc/x.jpg");
+  });
+
+  it("carry no checksum, which Amazon S3 would check against the browser's file and refuse", async () => {
+    const url = new URL((await s3Storage(env).uploadTarget("entries/abc/x.jpg", "image/jpeg")).url);
+    const params = [...url.searchParams.keys()].map((k) => k.toLowerCase());
+    expect(params.filter((k) => k.includes("checksum"))).toEqual([]);
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
+  });
+});

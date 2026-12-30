@@ -17,6 +17,7 @@ import {
 export const roleEnum = pgEnum("role", ["admin", "member"]);
 export const projectStatusEnum = pgEnum("project_status", ["active", "closed"]);
 export const entryTypeEnum = pgEnum("entry_type", ["debit", "credit"]);
+export const suggestionStatusEnum = pgEnum("suggestion_status", ["pending", "accepted", "removed"]);
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -53,6 +54,31 @@ export const categories = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("categories_name_lower_idx").on(sql`lower(${t.name})`)],
+);
+
+/** Categories a member asked for. The admin accepts one (it becomes a category) or removes it. */
+export const categorySuggestions = pgTable(
+  "category_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    note: text("note").notNull().default(""),
+    status: suggestionStatusEnum("status").notNull().default("pending"),
+    suggestedBy: uuid("suggested_by").references(() => users.id, { onDelete: "set null" }),
+    /** The category it became, once accepted. */
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One open suggestion per name, so two people asking for "Shuttering" make one item for the admin.
+    uniqueIndex("category_suggestions_pending_name_idx")
+      .on(sql`lower(${t.name})`)
+      .where(sql`${t.status} = 'pending'`),
+    index("category_suggestions_status_idx").on(t.status, t.createdAt),
+    index("category_suggestions_user_idx").on(t.suggestedBy, t.createdAt),
+  ],
 );
 
 export const projects = pgTable(
@@ -155,6 +181,7 @@ export const passwordResets = pgTable(
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Category = typeof categories.$inferSelect;
+export type CategorySuggestion = typeof categorySuggestions.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;
 

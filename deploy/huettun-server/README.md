@@ -19,7 +19,8 @@ internet ──443──▶ Caddy (systemd) ──┬── hardosoft, huettun, 
 - **No builds on the server.** Images are built by GitHub Actions (`.github/workflows/images.yml`) after CI passes on `main`, and the server only pulls them. A build needs 1.5–2 GB of memory, and the server has about 1.5 GB free.
 - **Capped memory:** database 256 MB, API 320 MB, web 320 MB. Normal use is 350–450 MB.
 - **Little extra disk.** The images take about 0.7 GB. `postgres:16-alpine` is already on the server, used by hardosoft and huettun. The disk was 74% full on 29 Dec, so check `df -h /` before installing.
-- **Email through SES in Sydney** using the server's IAM role. No AWS keys are stored.
+- **Receipts in their own S3 bucket**, `huettun-expenses-receipts` in Sydney, not on the server's disk. Phones upload to it and view from it through 15-minute signed links.
+- **Email through SES in Sydney, and S3, using the server's IAM role** (`ec32-instanceprofile-role`). No AWS keys are stored.
 - **Nightly backups** to `s3://huettun-backup/team-expense-manager`, plus 14 days of copies on the server.
 
 ## 1. SES and DNS (once)
@@ -55,7 +56,37 @@ aws sesv2 get-email-identity --region ap-southeast-2 --email-identity expenses.h
 
 The account is already out of the SES sandbox in Sydney, so emails reach any address.
 
-## 2. First install on the server
+## 2. Receipts bucket (once)
+
+In AWS CloudShell (ap-southeast-2). The bucket is private, encrypted, https-only, and keeps replaced or deleted files for 30 days:
+
+```bash
+bucket=huettun-expenses-receipts; region=ap-southeast-2
+aws s3api create-bucket --bucket $bucket --region $region --create-bucket-configuration LocationConstraint=$region
+aws s3api put-public-access-block --bucket $bucket \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api put-bucket-encryption --bucket $bucket \
+  --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+aws s3api put-bucket-versioning --bucket $bucket --versioning-configuration Status=Enabled
+aws s3api put-bucket-lifecycle-configuration --bucket $bucket --lifecycle-configuration '{"Rules":[{"ID":"old-versions-30-days","Status":"Enabled","Filter":{"Prefix":""},"NoncurrentVersionExpiration":{"NoncurrentDays":30},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
+aws s3api put-bucket-cors --bucket $bucket --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://expenses.huettun.com"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]}'
+aws s3api put-bucket-policy --bucket $bucket --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"HttpsOnly\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::$bucket\",\"arn:aws:s3:::$bucket/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"
+aws s3api put-bucket-tagging --bucket $bucket --tagging 'TagSet=[{Key=app,Value=team-expense-manager}]'
+```
+
+**Access.** The server's role, `ec32-instanceprofile-role`, has `AmazonS3FullAccess`, so the app needs nothing more. Containers can get the role's credentials because the instance's metadata hop limit is 2. If that policy is ever narrowed, the app needs at least the following. `ListBucket` makes a missing file answer 404 instead of 403.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::huettun-expenses-receipts/entries/*" },
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::huettun-expenses-receipts" }
+  ]
+}
+```
+
+## 3. First install on the server
 
 Run these as `root`, or with `sudo`, in an SSH session.
 
@@ -118,6 +149,16 @@ systemctl daemon-reload && systemctl enable --now tem-backup.timer
 systemctl start tem-backup.service && journalctl -u tem-backup.service -n 5 --no-pager
 ```
 
+**Moving receipts from the server's disk to the bucket** (only if the app ran with `STORAGE_DRIVER=local` before). The file names in the database stay the same, so nothing else changes. The files on disk stay as a copy until you delete them:
+
+```bash
+cd /home/ubuntu/team-expense-manager/deploy/huettun-server
+aws s3 sync /home/ubuntu/team-expense-manager-data/uploads/entries s3://huettun-expenses-receipts/entries --exclude '*.meta.json'
+sed -i -e 's/^STORAGE_DRIVER=local$/STORAGE_DRIVER=s3/' .env
+grep -q '^S3_BUCKET=' .env || printf 'S3_REGION=ap-southeast-2\nS3_BUCKET=huettun-expenses-receipts\n' >> .env
+docker compose up -d api web
+```
+
 **Check it:**
 - `docker stats --no-stream`: the three `team-expense-manager-*` containers sit well under their limits, and the other apps are unchanged.
 - Open https://expenses.huettun.com. The first visit can take a few seconds while Caddy gets the certificate.
@@ -156,7 +197,7 @@ docker compose exec -T db sh -c 'pg_restore -U postgres -d "$POSTGRES_DB" --clea
 docker compose start api web
 ```
 
-The S3 copies are in `s3://huettun-backup/team-expense-manager/db/`, with the receipts under `uploads/`.
+The S3 copies are in `s3://huettun-backup/team-expense-manager/db/`, with the receipts under `uploads/`. The receipts themselves are in `s3://huettun-expenses-receipts/entries/`. A receipt deleted or replaced there in the last 30 days can be brought back from its older version (S3 console > the bucket > Show versions).
 
 ## Remove it completely
 
@@ -168,5 +209,7 @@ cp /etc/caddy/Caddyfile.before-expenses /etc/caddy/Caddyfile && caddy validate -
 systemctl disable --now tem-backup.timer && rm /etc/systemd/system/tem-backup.{service,timer}
 rm -rf /home/ubuntu/team-expense-manager    # and team-expense-manager-data once you no longer need the data
 ```
+
+The receipts bucket, `huettun-expenses-receipts`, is separate. Delete it in the S3 console (Empty, then Delete) once you no longer need the receipts.
 
 Only restore `Caddyfile.before-expenses` if no other change was made to the Caddyfile since. Otherwise delete just the `expenses.huettun.com { … }` block.

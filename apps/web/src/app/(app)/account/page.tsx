@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Download } from "lucide-react";
 import { api } from "@/lib/api";
-import { useMe } from "@/lib/hooks";
+import { useCategorySuggestions, useMe } from "@/lib/hooks";
 import { useInstall } from "@/lib/pwa";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { SignedInDevices } from "@/components/devices";
@@ -16,9 +16,13 @@ export default function AccountPage() {
   const qc = useQueryClient();
   const { state: install, install: promptInstall } = useInstall();
   const user = me.data!;
-  const links = [
+  const isAdmin = user.role === "admin";
+  const suggestions = useCategorySuggestions(isAdmin);
+  const waiting = isAdmin ? (suggestions.data?.length ?? 0) : 0;
+  const links: { href: string; label: string; count?: number }[] = [
     { href: "/projects", label: "Projects" },
-    ...(user.role === "admin" ? [{ href: "/team", label: "Team & access" }, { href: "/categories", label: "Categories" }] : []),
+    ...(isAdmin ? [{ href: "/team", label: "Team & access" }] : []),
+    { href: "/categories", label: "Categories", count: waiting },
   ];
   async function signOut() {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -39,6 +43,11 @@ export default function AccountPage() {
         {links.map((l) => (
           <Link key={l.href} href={l.href} className="flex min-h-12 items-center px-5 text-sm hover:bg-soft">
             <span className="flex-1">{l.label}</span>
+            {(l.count ?? 0) > 0 && (
+              <span className="mr-2 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-ink">
+                {l.count}<span className="sr-only"> suggestions waiting</span>
+              </span>
+            )}
             <ChevronRight className="size-4 text-muted" aria-hidden />
           </Link>
         ))}

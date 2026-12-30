@@ -9,7 +9,7 @@ Installable on phones and desktops (PWA). Standard package: 1 admin + 4 members.
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Login, temporary passwords, team & seat limit, categories, projects (create / close / delete with 30-day recycle bin / restore), debit & credit entries, filters, dashboard | **Done** |
-| 2 | Receipt photos and payment proof (Cloudflare R2 or server disk), Excel / PDF reports (individual, team, category-wise; day, month, whole project, date range), forgot-password email (Amazon SES or Resend), offline app shell and install button | **Done** |
+| 2 | Receipt photos and payment proof (Amazon S3, Cloudflare R2 or server disk), Excel / PDF reports (individual, team, category-wise; day, month, whole project, date range), forgot-password email (Amazon SES or Resend), offline app shell and install button | **Done** |
 | 3 | Oracle Cloud deployment, nightly backups to R2, restore drill | Next |
 
 ## Stack
@@ -84,9 +84,11 @@ See [SECURITY.md](SECURITY.md) for how the app is protected, the audit, and what
 
 HTTPS is required for installing the app on phones and for the camera.
 
-### Receipt files: Cloudflare R2 (recommended) or the server disk
+### Receipt files: Amazon S3, Cloudflare R2 or the server disk
 
 `STORAGE_DRIVER=local` keeps files in the `uploads` Docker volume; include it in backups. `STORAGE_DRIVER=s3` sends them to a bucket instead: the browser uploads and views files directly through 15-minute signed links, so file bytes never pass through the server.
+
+For Amazon S3, set `S3_BUCKET` and the bucket's region in `S3_REGION`, and leave `S3_ENDPOINT` empty. On EC2, leave the keys empty too: the API uses the instance's IAM role. The bucket needs the CORS policy below. The Huettun server's full setup is in [deploy/huettun-server/README.md](deploy/huettun-server/README.md#receipts-in-s3).
 
 For Cloudflare R2:
 

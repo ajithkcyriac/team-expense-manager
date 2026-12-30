@@ -55,7 +55,8 @@ services:
       # The superuser password is for the database container only.
       POSTGRES_SUPERUSER_PASSWORD: ""
     volumes:
-      # Receipts with STORAGE_DRIVER=local. Must be writable by the image's "app" user (see README).
+      # Receipts with STORAGE_DRIVER=local (and the copies kept from before the move to S3).
+      # Must be writable by the image's "app" user (see README).
       - ${TEM_DATA_DIR:-/home/ubuntu/team-expense-manager-data}/uploads:/app/data/uploads
     networks: [backend, frontend]
     cap_drop: [ALL]
@@ -68,8 +69,10 @@ services:
     <<: *common
     image: ${TEM_IMAGE_PREFIX:-ghcr.io/ajithkcyriac/team-expense-manager}-web:${TEM_TAG:-main}
     environment:
-      # Not a secret: lets the page's Content-Security-Policy allow uploads to an R2 bucket.
+      # Not secrets: let the page's Content-Security-Policy allow uploads to the receipts bucket.
       S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
     ports:
       # Loopback only: the server's Caddy is the way in.
       - "127.0.0.1:${WEB_PORT:-8096}:3000"

@@ -7,6 +7,7 @@ import { FileBarChart, FolderKanban, LayoutDashboard, LogOut, Plus, ReceiptText,
 import type { SessionUser } from "@tem/shared";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
+import { useCategorySuggestions } from "@/lib/hooks";
 import { useOnline } from "@/lib/pwa";
 import { cx } from "./ui";
 import { AppMark } from "./auth-screen";
@@ -17,10 +18,8 @@ const main = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/reports", label: "Reports", icon: FileBarChart },
 ];
-const adminOnly = [
-  { href: "/team", label: "Team & access", icon: Users },
-  { href: "/categories", label: "Categories", icon: Tags },
-];
+const categoriesLink = { href: "/categories", label: "Categories", icon: Tags };
+const adminOnly = [{ href: "/team", label: "Team & access", icon: Users }, categoriesLink];
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -31,6 +30,9 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   const router = useRouter();
   const qc = useQueryClient();
   const online = useOnline();
+  const isAdmin = user.role === "admin";
+  const suggestions = useCategorySuggestions(isAdmin);
+  const waiting = isAdmin ? (suggestions.data?.length ?? 0) : 0;
 
   async function signOut() {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -38,7 +40,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     router.replace("/login");
   }
 
-  const link = (item: (typeof main)[number]) => (
+  const link = (item: (typeof main)[number], count = 0) => (
     <Link
       key={item.href}
       href={item.href}
@@ -52,6 +54,11 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     >
       <item.icon className="size-4" aria-hidden />
       {item.label}
+      {count > 0 && (
+        <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-ink">
+          {count}<span className="sr-only"> waiting</span>
+        </span>
+      )}
     </Link>
   );
 
@@ -64,12 +71,14 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <AppMark size="sm" />
           <span className="text-[15px] font-bold">Team Expenses</span>
         </div>
-        {main.map(link)}
-        {user.role === "admin" && (
+        {main.map((item) => link(item))}
+        {isAdmin ? (
           <>
             <p className="px-3 pt-5 pb-1 text-xs font-medium text-white/50">Admin only</p>
-            {adminOnly.map(link)}
+            {adminOnly.map((item) => link(item, item.href === "/categories" ? waiting : 0))}
           </>
+        ) : (
+          link(categoriesLink)
         )}
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 rounded-xl border border-white/15 p-3">

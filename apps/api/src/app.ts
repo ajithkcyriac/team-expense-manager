@@ -29,6 +29,7 @@ const DUPLICATE_MESSAGES: Record<string, string> = {
   projects_name_live_idx: "A project with that name already exists",
   users_email_lower_idx: "Someone already uses that email",
   categories_name_lower_idx: "A category with that name already exists",
+  category_suggestions_pending_name_idx: "Someone has already suggested that. It's waiting for the admin",
 };
 
 export interface AuthUser {
