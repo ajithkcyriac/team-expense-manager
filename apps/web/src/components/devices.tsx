@@ -25,7 +25,7 @@ export function SignedInDevices() {
       <div>
         <p className="font-semibold">Signed-in devices</p>
         <p className="pt-1 text-sm text-muted">
-          If you don't recognise one, sign it out and change your password.
+          If you don't recognise one, sign it out, then use Forgot password on the sign-in page to set a new password.
         </p>
       </div>
       {error && <Alert>{errorMessage(error)}</Alert>}

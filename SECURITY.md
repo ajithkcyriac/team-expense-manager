@@ -55,7 +55,7 @@ Not done yet, and worth considering: two-factor sign-in for the admin (TOTP), an
 ## If something leaks
 
 **A person's password** (they told someone, typed it on a shared computer, or got a lockout email they didn't cause)
-1. They sign in, change the password on the Change password page, then choose **Sign out other devices** on the Account page.
+1. They use **Forgot password?** on the sign-in page to set a new password, which also signs out every device. If they only want other devices signed out, they choose **Sign out other devices** on the Account page.
 2. If they can't sign in, the admin opens Team & access and uses **Reset password**. That signs them out everywhere and gives a one-time temporary password.
 
 **A lost or stolen phone**

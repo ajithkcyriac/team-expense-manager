@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { SessionUser } from "@tem/shared";
 import { api, errorMessage } from "@/lib/api";
@@ -17,8 +16,14 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (me.isPending) return <Spinner />;
-  const forced = me.data?.mustChangePassword;
+  // Only for replacing a temporary password at first sign-in. Everyone else changes their
+  // password with Forgot password on the sign-in page.
+  const forced = me.data?.mustChangePassword === true;
+  const saved = useRef(false);
+  useEffect(() => {
+    if (me.isSuccess && !forced && !saved.current) router.replace("/account");
+  }, [me.isSuccess, forced, router]);
+  if (!forced) return <Spinner />;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -35,6 +40,7 @@ export default function ChangePasswordPage() {
         method: "POST",
         body: { currentPassword: String(f.get("currentPassword")), newPassword },
       });
+      saved.current = true;
       qc.setQueryData(keys.me, user);
       router.replace("/");
     } catch (err) {
@@ -46,16 +52,12 @@ export default function ChangePasswordPage() {
   return (
     <AuthScreen>
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">{forced ? "Set your own password" : "Change password"}</h1>
-        <p className="text-sm text-muted">
-          {forced
-            ? "You signed in with a temporary password. Choose a new one to continue."
-            : "Your other devices will be signed out."}
-        </p>
+        <h1 className="text-2xl font-bold">Set your own password</h1>
+        <p className="text-sm text-muted">You signed in with a temporary password. Choose a new one to continue.</p>
       </div>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {error && <Alert>{error}</Alert>}
-        <Field label={forced ? "Temporary password" : "Current password"}>
+        <Field label="Temporary password">
           {(id) => <Input id={id} name="currentPassword" type="password" autoComplete="current-password" required />}
         </Field>
         <Field label="New password" hint="At least 12 characters. Three or four random words work well, e.g. lantern-quill-fjord-48. Not your name or a password you use elsewhere">
@@ -65,7 +67,6 @@ export default function ChangePasswordPage() {
           {(id) => <Input id={id} name="confirm" type="password" autoComplete="new-password" minLength={12} required />}
         </Field>
         <Button type="submit" loading={busy} className="mt-1 min-h-12 text-base">Save password</Button>
-        {!forced && <Link href="/account" className="flex min-h-11 items-center justify-center text-sm text-brand underline">Cancel</Link>}
       </form>
     </AuthScreen>
   );
