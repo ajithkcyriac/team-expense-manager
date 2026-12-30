@@ -73,7 +73,7 @@ const uuid = z.uuid();
 const name = z.string().trim().min(1, "Required").max(120);
 const email = z.email().trim().toLowerCase().max(200);
 /** New passwords. bcrypt only reads the first 72 bytes, so longer ones would be silently cut. */
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 8;
 const utf8Length = (v: string) => {
   let n = 0;
   for (const ch of v) {
@@ -84,7 +84,7 @@ const utf8Length = (v: string) => {
 };
 const password = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, `At least ${PASSWORD_MIN_LENGTH} characters. Three or four random words work well`)
+  .min(PASSWORD_MIN_LENGTH, `At least ${PASSWORD_MIN_LENGTH} characters`)
   .refine((v) => utf8Length(v) <= 72, "At most 72 characters (fewer with emoji or accented letters)");
 const amountPaise = z.number().int().positive().max(1_000_000_000_00); // up to ₹100 crore per entry
 const description = z.string().trim().max(500).default("");

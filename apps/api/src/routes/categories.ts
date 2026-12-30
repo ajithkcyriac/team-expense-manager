@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import { categories, categorySuggestions, transactions, users } from "../db/schema.js";
 import { badRequest, conflict, notFound } from "../lib/errors.js";
+import { signedInUser } from "../lib/limits.js";
 
 const idParam = z.object({ id: z.uuid() });
 
@@ -87,7 +88,7 @@ export async function categoryRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post("/suggestions", { config: { rateLimit: { max: 20, timeWindow: "1 hour" } } }, async (req, reply) => {
+  app.post("/suggestions", { config: { rateLimit: { max: 20, timeWindow: "1 hour", hook: "preHandler", keyGenerator: signedInUser } } }, async (req, reply) => {
     const { name, note } = categorySuggestionCreateSchema.parse(req.body);
     const [existing] = await db.select().from(categories).where(sameName(categories.name, name)).limit(1);
     // A hidden category can still be suggested: accepting it brings it back.

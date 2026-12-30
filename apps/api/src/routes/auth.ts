@@ -15,6 +15,7 @@ import { lockoutEmail, resetEmail } from "../lib/mailer.js";
 import { HttpError, badRequest } from "../lib/errors.js";
 import { DUMMY_HASH, assertAcceptablePassword, hashPassword, loginThrottleKey, verifyPassword } from "../lib/passwords.js";
 import { SESSION_COOKIE } from "../app.js";
+import { addressAndEmail, signedInUser } from "../lib/limits.js";
 
 const RESET_TTL_MS = 30 * 60 * 1000;
 const RESET_REQUESTS_PER_HOUR = 3;
@@ -43,9 +44,15 @@ const toSession = (u: { id: string; name: string; email: string; role: "admin" |
 export async function authRoutes(app: FastifyInstance) {
   const { db } = app;
 
+  // Per person: 10 tries in 15 minutes for each email from each address, so a colleague on the
+  // same Wi-Fi isn't blocked by someone else's typos. Per address: 30, so one address can't work
+  // through many accounts. Wrong passwords also lock the email itself (below).
   app.post(
     "/login",
-    { config: { public: true, rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    {
+      onRequest: app.rateLimit({ max: 30, timeWindow: "15 minutes" }),
+      config: { public: true, rateLimit: { max: 10, timeWindow: "15 minutes", hook: "preHandler", keyGenerator: addressAndEmail } },
+    },
     async (req, reply) => {
       const { email, password } = loginSchema.parse(req.body);
       const key = loginThrottleKey(email);
@@ -98,7 +105,10 @@ export async function authRoutes(app: FastifyInstance) {
    */
   app.post(
     "/forgot-password",
-    { config: { public: true, rateLimit: { max: 5, timeWindow: "15 minutes" } } },
+    {
+      onRequest: app.rateLimit({ max: 20, timeWindow: "15 minutes" }),
+      config: { public: true, rateLimit: { max: 5, timeWindow: "15 minutes", hook: "preHandler", keyGenerator: addressAndEmail } },
+    },
     async (req) => {
       const { email } = forgotPasswordSchema.parse(req.body);
       const mailer = app.mailer;
@@ -142,7 +152,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!reset || !user || !user.isActive) {
         throw badRequest("invalid_reset_link", "This reset link has expired or was already used. Ask for a new one");
       }
-      await assertAcceptablePassword(newPassword, { email: user.email, name: user.name, company: app.env.COMPANY_NAME }, app.breachChecker);
+      await assertAcceptablePassword(newPassword, app.breachChecker);
       const [updated] = await db
         .update(users)
         .set({
@@ -222,7 +232,7 @@ export async function authRoutes(app: FastifyInstance) {
    */
   app.post(
     "/change-password",
-    { config: { allowDuringPasswordChange: true, rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    { config: { allowDuringPasswordChange: true, rateLimit: { max: 10, timeWindow: "15 minutes", hook: "preHandler", keyGenerator: signedInUser } } },
     async (req, reply) => {
       if (!req.authUser.mustChangePassword) {
         throw new HttpError(403, "use_forgot_password", "To change your password, sign out and use Forgot password on the sign-in page");
@@ -232,7 +242,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
         throw badRequest("wrong_password", "Your current password is not correct");
       }
-      await assertAcceptablePassword(newPassword, { email: user.email, name: user.name, company: app.env.COMPANY_NAME }, app.breachChecker);
+      await assertAcceptablePassword(newPassword, app.breachChecker);
       const [updated] = await db
         .update(users)
         .set({

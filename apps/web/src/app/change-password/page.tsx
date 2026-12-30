@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { SessionUser } from "@tem/shared";
+import { PASSWORD_MIN_LENGTH, type SessionUser } from "@tem/shared";
 import { api, errorMessage } from "@/lib/api";
 import { keys, useMe } from "@/lib/hooks";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
@@ -60,11 +60,11 @@ export default function ChangePasswordPage() {
         <Field label="Temporary password">
           {(id) => <Input id={id} name="currentPassword" type="password" autoComplete="current-password" required />}
         </Field>
-        <Field label="New password" hint="At least 12 characters. Three or four random words work well, e.g. lantern-quill-fjord-48. Not your name or a password you use elsewhere">
-          {(id) => <Input id={id} name="newPassword" type="password" autoComplete="new-password" minLength={12} required />}
+        <Field label="New password" hint={`At least ${PASSWORD_MIN_LENGTH} characters. Avoid common ones like 12345678 or password1`}>
+          {(id) => <Input id={id} name="newPassword" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} required />}
         </Field>
         <Field label="Repeat new password">
-          {(id) => <Input id={id} name="confirm" type="password" autoComplete="new-password" minLength={12} required />}
+          {(id) => <Input id={id} name="confirm" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} required />}
         </Field>
         <Button type="submit" loading={busy} className="mt-1 min-h-12 text-base">Save password</Button>
       </form>

@@ -31,12 +31,17 @@ export function temporaryPassword(): string {
   return `${pick()}-${pick()}-${randomInt(1000, 10000)}-${pick()}`;
 }
 
-/** Words people build weak passwords from; "Password@2026" is still "password". */
-const WEAK_BASES = new Set([
-  "password", "passw", "pass", "qwerty", "qwertyuiop", "asdf", "asdfgh", "zxcvbn", "letmein", "welcome", "admin",
-  "administrator", "login", "iloveyou", "monkey", "dragon", "sunshine", "princess", "football", "cricket",
-  "abc", "abcdef", "abcdefgh", "test", "temp", "secret", "super", "user", "default", "changeme", "teamexpenses",
-  "expenses", "expense", "company",
+/**
+ * The most-used passwords, refused even when the breach service can't be reached. Exact matches
+ * only (case ignored): anything else of 8+ characters is the person's choice.
+ */
+const COMMON_PASSWORDS = new Set([
+  "password", "password1", "password12", "password123", "password@123", "passw0rd", "12345678", "123456789",
+  "1234567890", "0123456789", "87654321", "11111111", "00000000", "12341234", "11223344", "qwerty12",
+  "qwerty123", "qwertyuiop", "1q2w3e4r", "qwer1234", "asdf1234", "asdfghjk", "abc12345", "abcd1234",
+  "abcdefgh", "admin123", "admin@123", "welcome1", "welcome123", "welcome@123", "letmein1", "iloveyou",
+  "sunshine", "princess", "football", "baseball", "superman", "trustno1", "changeme", "test1234",
+  "india123", "india@123", "teamexpenses",
 ]);
 
 export type BreachChecker = (password: string) => Promise<number | null>;
@@ -44,7 +49,7 @@ export type BreachChecker = (password: string) => Promise<number | null>;
 /**
  * Have I Been Pwned "range" API: only the first 5 characters of the SHA-1 hash leave the server, and
  * padding hides which suffix we were looking for. Returns how often the password appears in known
- * breaches, or null when the service can't be reached (the other checks still apply then).
+ * breaches, or null when the service can't be reached (the built-in list still applies then).
  */
 export const pwnedPasswordsChecker: BreachChecker = async (password) => {
   const hash = createHash("sha1").update(password).digest("hex").toUpperCase();
@@ -69,35 +74,15 @@ export const pwnedPasswordsChecker: BreachChecker = async (password) => {
 const fail = (message: string) => new HttpError(400, "weak_password", message, "newPassword");
 
 /**
- * Rules for a new password, on top of the length rule in the shared schema: not guessable from the
- * person's own details, not a dressed-up common word, and not seen in a data breach.
+ * The one rule on top of the length (8+ characters, in the shared schema): not a password that
+ * attackers try first, because it is on the common list or has turned up in a data breach.
  */
-export async function assertAcceptablePassword(
-  password: string,
-  who: { email: string; name: string; company?: string },
-  breachChecker: BreachChecker | null,
-): Promise<void> {
-  const lower = password.toLowerCase();
-  if (new Set(lower).size <= 3) throw fail("Use more different characters. Three or four random words work well");
-
-  const personal = [who.email.split("@")[0] ?? "", ...who.name.split(/\s+/), who.company ?? ""]
-    .map((p) => p.toLowerCase().replace(/[^a-z0-9]/g, ""))
-    .filter((p) => p.length >= 4);
-  if (personal.some((p) => lower.replace(/[^a-z0-9]/g, "").includes(p))) {
-    throw fail("Don't use your name, email or the company name in your password");
-  }
-
-  const letters = lower.replace(/[^a-z]/g, "");
-  if (WEAK_BASES.has(letters) || /^(.+?)\1+$/.test(lower) || /(0123456789|1234567890|9876543210|qwertyuiop)/.test(lower)) {
-    throw fail("That password is too easy to guess. Three or four random words work well");
-  }
-
+export async function assertAcceptablePassword(password: string, breachChecker: BreachChecker | null): Promise<void> {
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) throw fail(TOO_COMMON);
   if (breachChecker) {
     const seen = await breachChecker(password);
-    if (seen && seen > 0) {
-      throw fail(
-        `This password has appeared in ${seen.toLocaleString("en-IN")} data breach${seen === 1 ? "" : "es"}, so attackers try it first. Choose a different one`,
-      );
-    }
+    if (seen && seen > 0) throw fail(TOO_COMMON);
   }
 }
+
+const TOO_COMMON = "That password is too common: it is on lists of leaked passwords that attackers try first. Choose a different one";

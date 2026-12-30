@@ -105,11 +105,13 @@ export async function buildApp(opts: {
               }),
             },
           },
-    // A hop count is supported by Fastify (proxy-addr) but missing from its types.
-    trustProxy: (env.TRUST_PROXY_HOPS > 0 ? env.TRUST_PROXY_HOPS : false) as unknown as boolean,
+    // By address, not by hop count: Fastify 5.12 trusts no one for a hop count, which made every
+    // user look like the web app's container, so one person's attempts used up everyone's limit.
+    trustProxy: env.TRUST_PROXY === "none" || env.TRUST_PROXY === "" ? false : env.TRUST_PROXY,
     bodyLimit: 1_000_000,
   });
 
+  if (env.TRUST_PROXY_HOPS !== undefined) app.log.warn("TRUST_PROXY_HOPS is no longer used; TRUST_PROXY says which proxies are believed");
   app.decorate("db", db);
   app.decorate("env", env);
   app.decorate("storage", opts.storage ?? createStorage(env));

@@ -142,21 +142,43 @@ describe("guessing passwords", () => {
     expect(res.json().message).toMatch(/Too many wrong passwords for this email/);
   });
 
-  it("limits each IP, and a made-up X-Forwarded-For doesn't get around it", async () => {
-    // The web app passes on the address Caddy saw as the last X-Forwarded-For entry; anything
-    // earlier in the header is whatever the client claimed.
+  it("counts each email separately, so one person's attempts don't block a colleague on the same connection", async () => {
+    const office = freshIp();
+    for (let i = 0; i < 11; i++) await signIn("typo-prone@test.local", `guess-${i}`, office);
+    expect((await signIn("typo-prone@test.local", "guess-x", office)).statusCode).toBe(429);
+    expect((await signIn(MEMBER.email, MEMBER.password, office)).statusCode).toBe(200);
+  });
+
+  // The web app (here 172.18.0.3, on the Compose network) passes on the X-Forwarded-For that Caddy
+  // set to the address it saw. Forgot password: 5 per email and 20 per address in 15 minutes.
+  const forgot = (email: string, xff: string, from = "172.18.0.3") =>
+    ctx.app.inject({ method: "POST", url: "/auth/forgot-password", payload: { email }, headers: { "x-forwarded-for": xff }, remoteAddress: from });
+
+  it("tells apart people behind the web app by the address Caddy saw", async () => {
+    for (let i = 0; i < 20; i++) expect((await forgot(`person${i}@test.local`, "198.51.100.20")).statusCode).toBe(200);
+    expect((await forgot("one-more@test.local", "198.51.100.20")).statusCode).toBe(429);
+    // Someone else, through the same web app: unaffected. Before this fix everyone looked like the web app.
+    expect((await forgot("one-more@test.local", "198.51.100.21")).statusCode).toBe(200);
+  });
+
+  it("ignores addresses a client makes up in X-Forwarded-For", async () => {
     let last = 0;
-    for (let i = 0; i < 12; i++) {
-      const res = await ctx.app.inject({
-        method: "POST",
-        url: "/auth/login",
-        payload: { email: `probe${i}@test.local`, password: "whatever-at-all" },
-        headers: { "x-forwarded-for": `203.0.113.${i}, 198.51.100.7` },
-        remoteAddress: "172.18.0.3",
-      });
-      last = res.statusCode;
-    }
+    // Through the web app, only the last entry (Caddy's) counts.
+    for (let i = 0; i < 21; i++) last = (await forgot(`probe${i}@test.local`, `203.0.113.${i}, 198.51.100.7`)).statusCode;
     expect(last).toBe(429);
+    // Straight from the internet, the header isn't believed at all.
+    for (let i = 0; i < 21; i++) last = (await forgot(`direct${i}@test.local`, `10.9.9.${i}`, "198.51.100.50")).statusCode;
+    expect(last).toBe(429);
+  });
+
+  it("counts signed-in limits per person, not per connection", async () => {
+    const cookie = await login(ctx.app, MEMBER.email, MEMBER.password, freshIp());
+    const reports = (c: string) => ctx.app.inject({ method: "GET", url: "/reports", headers: { cookie: c }, remoteAddress: "10.3.0.1" });
+    let last = 0;
+    for (let i = 0; i < 31; i++) last = (await reports(cookie)).statusCode;
+    expect(last).toBe(429);
+    // The admin on the same connection can still run reports (400 here: no report chosen).
+    expect((await reports(admin.cookie)).statusCode).not.toBe(429);
   });
 });
 
@@ -171,13 +193,10 @@ describe("new passwords", () => {
   const change = (newPassword: string) => api.post("/auth/change-password", { currentPassword: temp, newPassword });
 
   it.each([
-    ["short", "short-pw-1", /At least 12 characters/],
+    ["under 8 characters", "kochi26", /At least 8 characters/],
     ["over bcrypt's 72 bytes", "ഇ".repeat(25), /At most 72 characters/],
-    ["the person's name", "lakshmi-nair-2026", /name, email or the company name/],
-    ["the company name", "acmebuilders#2026", /name, email or the company name/],
-    ["a dressed-up common word", "Password@2026!!", /too easy to guess/],
-    ["a repeated chunk", "abc123abc123abc123", /too easy to guess/],
-    ["a known breached password", "correct horse battery staple", /appeared in 1,270 data breaches/],
+    ["one of the most common passwords", "Password123", /too common/],
+    ["a password found in a data breach", "correct horse battery staple", /too common/],
   ])("refuses %s", async (_label, newPassword, message) => {
     const res = await change(newPassword);
     expect(res.status).toBe(400);
@@ -185,12 +204,12 @@ describe("new passwords", () => {
     expect(res.body.issues?.[0]?.path).toBe("newPassword");
   });
 
-  it("accepts a passphrase and signs out the person's other devices", async () => {
+  it("accepts any other 8 characters, even with the person's name, and signs out their other devices", async () => {
     const other = client(ctx.app, await login(ctx.app, MEMBER.email, temp, freshIp()));
-    const res = await change("lantern-quill-fjord-48");
+    const res = await change("lakshmi7");
     expect(res.status).toBe(200);
     expect((await other.get("/auth/me")).status).toBe(401);
-    MEMBER.password = "lantern-quill-fjord-48";
+    MEMBER.password = "lakshmi7";
   });
 
   it("refuses a change once the password is the person's own: that is what Forgot password is for", async () => {
@@ -221,7 +240,7 @@ describe("new passwords", () => {
     const token = new URL(sent[0]!.text.match(/https:\/\/\S+/)![0]).searchParams.get("token")!;
     const weak = await ctx.app.inject({ method: "POST", url: "/auth/reset-password", payload: { token, newPassword: "sunny-monsoon-kochi-2026" } });
     expect(weak.statusCode).toBe(400);
-    expect(weak.json().message).toMatch(/appeared in 3 data breaches/);
+    expect(weak.json().message).toMatch(/too common/);
   });
 
   it("gives out temporary passwords that are hard to guess", () => {

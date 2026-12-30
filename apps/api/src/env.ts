@@ -21,11 +21,15 @@ const envSchema = z.object({
   SEAT_LIMIT: z.coerce.number().int().min(1).default(5),
   RUN_MIGRATIONS: bool.default(true),
   /**
-   * How many proxies sit between the internet and this API. Docker setup: 1 (the web app; Caddy's
-   * X-Forwarded-For is passed through). The client IP drives rate limits, so a wrong value either
-   * lets anyone pick their own IP (too high) or makes everyone share one (0 behind a proxy).
+   * Addresses of the proxies in front of this API, whose X-Forwarded-For is believed: IPs, CIDR
+   * ranges or the names loopback, linklocal and uniquelocal (private ranges such as Docker's
+   * networks), comma-separated; "none" to believe no one. The client IP drives rate limits, so
+   * trusting too little makes everyone share one address, and trusting a public address would let
+   * anyone pick their own IP. The default covers the web app on this machine or a Docker network.
    */
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+  TRUST_PROXY: z.string().trim().default("loopback, uniquelocal"),
+  /** No longer used: Fastify 5.12 ignores hop counts (it trusts nothing for them). See TRUST_PROXY. */
+  TRUST_PROXY_HOPS: z.string().optional(),
   /** Check new passwords against known data breaches (Have I Been Pwned, k-anonymity: only 5 hash characters leave the server). */
   PASSWORD_BREACH_CHECK: bool.default(true),
   /** Public URL of the app, used in emailed links, e.g. https://expenses.example.com */

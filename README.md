@@ -74,7 +74,7 @@ expenses.example.com {
 }
 ```
 
-Caddy replaces any `X-Forwarded-For` a client sends with the real address, and the API trusts exactly that one hop (`TRUST_PROXY_HOPS=1`), so rate limits can't be dodged by inventing an IP. Behind a different proxy, make sure it does the same.
+Caddy replaces any `X-Forwarded-For` a client sends with the real address. The web app passes it on unchanged, and the API believes it only from the web app's private network (`TRUST_PROXY=uniquelocal`), so rate limits can't be dodged by inventing an IP. Behind a different proxy, make sure it does the same. Don't use a hop count: Fastify 5.12 trusts no one for one, which makes every user share one address and one set of limits.
 
 The database container creates the app's own, non-superuser login on its first start (`deploy/db-init`). An install whose data folder was created before this keeps working as before. To switch it to the separate login, back up, run `docker compose down`, move `./data/postgres` aside, start again and restore. For a test install, just delete the folder.
 
@@ -126,7 +126,7 @@ Pick one service. Without one, the login page tells people to ask the admin, who
 - Projects: only **active** projects take new or changed entries. Only a **closed** project can be deleted, and the admin must type its name. Deleted projects stay in the recycle bin for 30 days (restorable), then are purged with their entries.
 - Entries: the person who recorded an entry, or the admin, can edit or delete it while its project is active. Debits need a category; credits take "Received from" (defaults to the project's client). Dates can't be later than today, India time: entries record money that has already moved, so a post-dated cheque is entered on the day it clears.
 - Accounts: the admin adds members up to `SEAT_LIMIT` and gets a one-time temporary password to share. Switching a member off, resetting their password or "Sign out everywhere" ends all their sign-ins.
-- Sign-in: five wrong passwords lock that email for 15 minutes. New passwords are 12+ characters, not built from the person's name, email or the company name, and not in a known data breach. People see and end their signed-in devices on the Account page.
+- Sign-in: five wrong passwords lock that email for 15 minutes. New passwords are 8+ characters and not a common or breached password. Sign-in and Forgot password are limited per email, so one person's mistakes don't block colleagues on the same Wi-Fi. People see and end their signed-in devices on the Account page.
 - Files: JPG, PNG, WebP or PDF, up to 10 MB and 5 per entry. Photos are shrunk to 1600 px JPEG on the phone before upload. The same people who can edit an entry can add or remove its files, and only while the project is active.
 - Reports: every signed-in person can download any report (they can already see every entry). Excel has a summary, the client payments and every line; PDF stops at 3,000 lines and asks for Excel instead.
 - Password reset by email: the answer is the same whether or not the email has an account; links work once, for 30 minutes; at most 3 per person per hour; using one signs out every other session.
