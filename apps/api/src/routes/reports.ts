@@ -5,6 +5,7 @@ import { HttpError } from "../lib/errors.js";
 import { buildReportData } from "../lib/reports/data.js";
 import { buildPdf, PDF_MAX_ENTRIES } from "../lib/reports/pdf.js";
 import { buildXlsx } from "../lib/reports/xlsx.js";
+import { signedInUser } from "../lib/limits.js";
 
 
 const MIME = {
@@ -17,7 +18,7 @@ const MIME = {
  * see every entry in the list (the wireframes put Reports in the member's bottom bar).
  */
 export async function reportRoutes(app: FastifyInstance) {
-  app.get("/", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+  app.get("/", { config: { rateLimit: { max: 30, timeWindow: "1 minute", hook: "preHandler", keyGenerator: signedInUser } } }, async (req, reply) => {
     const q = reportQuerySchema.parse(req.query);
     const data = await buildReportData(app.db, q, { company: app.env.COMPANY_NAME, timeZone: APP_TIME_ZONE });
 

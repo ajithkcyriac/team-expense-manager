@@ -42,8 +42,9 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-expenses}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-expenses}
       STORAGE_DIR: /app/data/uploads
-      # Caddy -> web app -> API: the web app passes Caddy's X-Forwarded-For through unchanged.
-      TRUST_PROXY_HOPS: "1"
+      # Caddy -> web app -> API: the web app (on this Compose network) passes Caddy's
+      # X-Forwarded-For through unchanged, so the API believes it only from that network.
+      TRUST_PROXY: "uniquelocal"
       # The superuser password is for the database container only.
       POSTGRES_SUPERUSER_PASSWORD: ""
     volumes:
