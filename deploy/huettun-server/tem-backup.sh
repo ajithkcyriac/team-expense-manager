@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Nightly backup of the expense database and receipts, run by tem-backup.timer (see README.md here).
 #   - writes <TEM_DATA_DIR>/backups/expenses-<UTC time>.dump (pg_dump custom format), keeps 14 days
-#   - with TEM_BACKUP_S3_URI set in .env, also copies the dump and syncs the receipts to S3
+#   - with TEM_BACKUP_S3_URI set in .env, also copies the dump and the receipts (from the receipts
+#     bucket, or from the server's disk with STORAGE_DRIVER=local) to that S3 location
 #     (uses the AWS CLI if installed, otherwise the official AWS CLI container)
 # Restore: see "Restore a backup" in README.md.
 set -euo pipefail
@@ -11,6 +12,8 @@ env_value() { sed -n "s/^$1=//p" "$here/.env" | tail -n 1; }
 
 data="$(env_value TEM_DATA_DIR)"; data="${data:-/home/ubuntu/team-expense-manager-data}"
 s3_uri="$(env_value TEM_BACKUP_S3_URI)"
+storage="$(env_value STORAGE_DRIVER)"
+receipts_bucket="$(env_value S3_BUCKET)"
 keep_days="${TEM_BACKUP_KEEP_DAYS:-14}"
 out="$data/backups"
 
@@ -38,6 +41,11 @@ find "$out" -maxdepth 1 -name 'expenses-*.dump' -mtime +"$keep_days" -delete
 
 if [[ -n "$s3_uri" ]]; then
   aws_cli s3 cp --only-show-errors "$out/expenses-$stamp.dump" "${s3_uri%/}/db/expenses-$stamp.dump"
-  aws_cli s3 sync --only-show-errors "$data/uploads" "${s3_uri%/}/uploads"
+  if [[ "$storage" == "s3" && -n "$receipts_bucket" ]]; then
+    # Receipts already live in S3: copy the bucket's files across. Nothing is deleted from the backup.
+    aws_cli s3 sync --only-show-errors "s3://$receipts_bucket/entries" "${s3_uri%/}/uploads/entries"
+  else
+    aws_cli s3 sync --only-show-errors "$data/uploads" "${s3_uri%/}/uploads"
+  fi
   echo "Copied to $s3_uri"
 fi

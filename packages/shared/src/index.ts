@@ -128,6 +128,15 @@ export const categoryUpdateSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
+/** Anyone can suggest a category; the admin accepts or removes it. */
+export const categorySuggestionCreateSchema = z.object({
+  name: name.max(60),
+  note: z.string().trim().max(200, "Keep the note under 200 characters").default(""),
+});
+export type CategorySuggestionCreateInput = z.infer<typeof categorySuggestionCreateSchema>;
+/** Open suggestions one person can have at a time. */
+export const MAX_PENDING_SUGGESTIONS_PER_USER = 10;
+
 // ---------------------------------------------------------------------------
 // Projects (admin writes, everyone reads)
 // ---------------------------------------------------------------------------
@@ -245,6 +254,19 @@ export interface CategoryDTO {
   isHidden: boolean;
   /** Only returned to the admin. */
   usageCount?: number;
+}
+
+export type CategorySuggestionStatus = "pending" | "accepted" | "removed";
+
+export interface CategorySuggestionDTO {
+  id: string;
+  name: string;
+  note: string;
+  status: CategorySuggestionStatus;
+  /** Who asked for it; null if their account was removed. */
+  suggestedBy: { id: string; name: string } | null;
+  createdAt: string;
+  decidedAt: string | null;
 }
 
 export interface MoneyTotals {

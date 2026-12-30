@@ -59,7 +59,7 @@ export async function prepareFile(file: File): Promise<PendingFile> {
   return { ...base, blob: file, type: file.type, preview: isImage(file.type) ? URL.createObjectURL(file) : null };
 }
 
-/** Upload link → PUT the bytes (to R2, or this server) → confirm so the API attaches it. */
+/** Upload link → PUT the bytes (to the S3 / R2 bucket, or this server) → confirm so the API attaches it. */
 export async function uploadFile(entryId: string, f: PendingFile): Promise<AttachmentDTO> {
   const target = await api<UploadTargetDTO>(`/transactions/${entryId}/attachments/upload-url`, {
     method: "POST",

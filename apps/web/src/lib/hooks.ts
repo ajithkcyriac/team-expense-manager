@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import type { AuthOptionsDTO, CategoryDTO, ProjectDTO, SessionUser, UserDTO } from "@tem/shared";
+import type { AuthOptionsDTO, CategoryDTO, CategorySuggestionDTO, ProjectDTO, SessionUser, UserDTO } from "@tem/shared";
 import { api } from "./api";
 
 export const keys = {
@@ -12,6 +12,7 @@ export const keys = {
   projects: (status = "all") => ["projects", status] as const,
   deletedProjects: ["projects", "deleted"] as const,
   categories: ["categories"] as const,
+  suggestions: ["category-suggestions"] as const,
   users: ["users"] as const,
   transactions: (q: object) => ["transactions", q] as const,
   transaction: (id: string) => ["transaction", id] as const,
@@ -31,6 +32,16 @@ export function useProjects(status: "all" | "active" | "closed" = "all") {
   return useQuery({
     queryKey: keys.projects(status),
     queryFn: () => api<{ items: ProjectDTO[] }>("/projects", { query: { status } }).then((r) => r.items),
+  });
+}
+
+/** For the admin: suggestions waiting for an answer. For everyone else: the ones they sent. */
+export function useCategorySuggestions(enabled = true) {
+  return useQuery({
+    queryKey: keys.suggestions,
+    queryFn: () => api<{ items: CategorySuggestionDTO[] }>("/categories/suggestions").then((r) => r.items),
+    staleTime: 60_000,
+    enabled,
   });
 }
 

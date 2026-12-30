@@ -34,15 +34,23 @@ const contentDisposition = (fileName: string) => {
 };
 
 // ---------------------------------------------------------------------------
-// S3-compatible (Cloudflare R2, MinIO, Oracle Object Storage, AWS S3)
+// Amazon S3, or S3-compatible (Cloudflare R2, MinIO, Oracle Object Storage)
 // ---------------------------------------------------------------------------
 
 export function s3Storage(env: Env): Storage {
   const client = new S3Client({
     region: env.S3_REGION,
-    endpoint: env.S3_ENDPOINT,
+    // Unset for Amazon S3: the SDK uses the region's own endpoint.
+    ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT } : {}),
     forcePathStyle: env.S3_FORCE_PATH_STYLE,
-    credentials: { accessKeyId: env.S3_ACCESS_KEY_ID!, secretAccessKey: env.S3_SECRET_ACCESS_KEY! },
+    // Otherwise the SDK puts a checksum of an empty body into signed upload links, and Amazon S3
+    // then refuses the browser's real file (BadDigest). Checksums only where an API requires them.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    // No keys on Amazon S3: the standard AWS chain, such as the EC2 instance's IAM role.
+    ...(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY
+      ? { credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } }
+      : {}),
   });
   const Bucket = env.S3_BUCKET!;
   return {

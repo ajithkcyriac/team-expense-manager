@@ -9,6 +9,7 @@ import { todayISO } from "@/lib/dates";
 import { useCategories, useProjects } from "@/lib/hooks";
 import { Alert, Badge, Button, Field, Input, Segmented, Select } from "./ui";
 import { attachmentLabel, PendingAttachments, uploadFile, type PendingFile } from "./attachments";
+import { SuggestCategoryModal } from "./suggest-category";
 
 /** New entry (debit or credit) or edit of an existing one. */
 export function EntryForm({ existing, defaultProjectId }: { existing?: TransactionDTO; defaultProjectId?: string }) {
@@ -28,6 +29,8 @@ export function EntryForm({ existing, defaultProjectId }: { existing?: Transacti
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [progress, setProgress] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggested, setSuggested] = useState("");
 
   const project = useMemo(() => projects.data?.find((p) => p.id === projectId), [projects.data, projectId]);
   const activeProjects = projects.data ?? [];
@@ -83,6 +86,7 @@ export function EntryForm({ existing, defaultProjectId }: { existing?: Transacti
   }
 
   return (
+    <>
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
       {save.error && !Object.keys(fieldErrors).length && <Alert>{save.error.message}</Alert>}
 
@@ -126,14 +130,23 @@ export function EntryForm({ existing, defaultProjectId }: { existing?: Transacti
       </div>
 
       {type === "debit" ? (
-        <Field label="Category" error={fieldErrors.categoryId}>
-          {(id) => (
-            <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-              <option value="">Choose a category</option>
-              {(categories.data ?? []).filter((c) => !c.isHidden || c.id === categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
+        <div className="flex flex-col gap-1">
+          <Field label="Category" error={fieldErrors.categoryId}>
+            {(id) => (
+              <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
+                <option value="">Choose a category</option>
+                {(categories.data ?? []).filter((c) => !c.isHidden || c.id === categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            )}
+          </Field>
+          {suggested ? (
+            <p role="status" className="text-sm text-muted">Sent &ldquo;{suggested}&rdquo; to the admin. Pick the closest category for this entry.</p>
+          ) : (
+            <button type="button" onClick={() => setSuggesting(true)} className="flex min-h-11 items-center self-start text-sm text-brand underline">
+              Not in the list? Suggest a category
+            </button>
           )}
-        </Field>
+        </div>
       ) : (
         <Field label="Received from" hint={project?.clientName ? `Leave blank to use the project's client, ${project.clientName}` : "Who paid"} error={fieldErrors.receivedFrom}>
           {(id) => <Input id={id} value={receivedFrom} onChange={(e) => setReceivedFrom(e.target.value)} placeholder={project?.clientName || "Client name"} />}
@@ -159,5 +172,8 @@ export function EntryForm({ existing, defaultProjectId }: { existing?: Transacti
         <Button type="button" variant="secondary" className="min-h-12" onClick={() => router.back()}>Cancel</Button>
       </div>
     </form>
+    {/* Outside the entry's <form>: a form can't sit inside another. */}
+    <SuggestCategoryModal open={suggesting} onClose={() => setSuggesting(false)} onSent={setSuggested} />
+    </>
   );
 }

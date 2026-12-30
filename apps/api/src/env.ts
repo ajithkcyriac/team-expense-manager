@@ -33,14 +33,17 @@ const envSchema = z.object({
   /** Shown on reports. */
   COMPANY_NAME: z.string().default("Team Expenses"),
 
-  /** Where receipt photos live: "s3" (Cloudflare R2 or any S3-compatible bucket) or "local" (server disk). */
+  /** Where receipt photos live: "s3" (an Amazon S3 bucket, Cloudflare R2 or another S3-compatible service) or "local" (server disk). */
   STORAGE_DRIVER: z.enum(["s3", "local"]).default("local"),
   STORAGE_DIR: z.string().default("./data/uploads"),
   /** Path the browser uses to reach this API (the web app proxies /api to it). */
   PUBLIC_API_PREFIX: z.string().default("/api"),
+  /** Leave empty for Amazon S3. Set it for Cloudflare R2 or another S3-compatible service. */
   S3_ENDPOINT: z.string().url().optional(),
+  /** Amazon S3: the bucket's region, such as ap-southeast-2. R2: auto. */
   S3_REGION: z.string().default("auto"),
   S3_BUCKET: z.string().optional(),
+  /** Amazon S3: leave both empty to use the server's IAM role. Required with S3_ENDPOINT. */
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   S3_FORCE_PATH_STYLE: bool.default(false),
@@ -74,6 +77,8 @@ export type Env = z.infer<typeof envSchema>;
 const EXAMPLE_SECRETS = ["dev-only-secret-at-least-32-characters-long", "test-secret-test-secret-test-secret-123"];
 const looksLikePlaceholder = (v: string) => EXAMPLE_SECRETS.includes(v) || /change[-_ ]?me|example|placeholder|^(.)\1+$/i.test(v);
 
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
 function checkCombinations(env: Env): string[] {
   const problems: string[] = [];
   if (env.NODE_ENV === "production") {
@@ -98,8 +103,18 @@ function checkCombinations(env: Env): string[] {
     }
   }
   if (env.STORAGE_DRIVER === "s3") {
-    for (const k of ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
-      if (!env[k]) problems.push(`  ${k}: required when STORAGE_DRIVER=s3`);
+    if (!env.S3_BUCKET) problems.push("  S3_BUCKET: required when STORAGE_DRIVER=s3");
+    if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
+      problems.push("  S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY: set both, or neither to use the server's IAM role (Amazon S3 only)");
+    } else if (env.S3_ENDPOINT && !env.S3_ACCESS_KEY_ID) {
+      problems.push("  S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY: required with S3_ENDPOINT (only Amazon S3 can use the server's IAM role)");
+    }
+    if (!env.S3_ENDPOINT) {
+      if (!AWS_REGION.test(env.S3_REGION)) {
+        problems.push("  S3_REGION: set the bucket's AWS region, such as ap-southeast-2 (or set S3_ENDPOINT for R2 or another S3-compatible service)");
+      }
+      // Dots break the bucket's https certificate (bucket.name.s3.<region>.amazonaws.com).
+      if (env.S3_BUCKET?.includes(".")) problems.push("  S3_BUCKET: use an Amazon S3 bucket name without dots");
     }
   }
   if (env.MAIL_LOG && env.NODE_ENV === "production") problems.push("  MAIL_LOG: development only; set SES_REGION or RESEND_API_KEY to send real emails");

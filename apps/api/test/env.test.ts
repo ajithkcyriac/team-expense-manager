@@ -11,7 +11,19 @@ describe("environment", () => {
   });
 
   it("needs the bucket settings for the s3 driver", () => {
-    expect(() => loadEnv({ ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "b" })).toThrow(/S3_ENDPOINT/);
+    expect(() => loadEnv({ ...base, STORAGE_DRIVER: "s3", S3_REGION: "ap-southeast-2" })).toThrow(/S3_BUCKET/);
+    // Amazon S3 needs a real region; "auto" is R2's.
+    expect(() => loadEnv({ ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "b" })).toThrow(/S3_REGION/);
+    expect(() => loadEnv({ ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "my.receipts", S3_REGION: "ap-southeast-2" })).toThrow(/without dots/);
+  });
+
+  it("lets Amazon S3 use the server's IAM role, but R2 needs keys", () => {
+    const aws = loadEnv({ ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "huettun-expenses-receipts", S3_REGION: "ap-southeast-2" });
+    expect(aws.S3_ACCESS_KEY_ID).toBeUndefined();
+    const r2 = { ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "b", S3_ENDPOINT: "https://acct.r2.cloudflarestorage.com" };
+    expect(() => loadEnv(r2)).toThrow(/required with S3_ENDPOINT/);
+    expect(() => loadEnv({ ...r2, S3_ACCESS_KEY_ID: "k" })).toThrow(/set both, or neither/);
+    expect(loadEnv({ ...r2, S3_ACCESS_KEY_ID: "k", S3_SECRET_ACCESS_KEY: "s" }).S3_REGION).toBe("auto");
   });
 
   it("needs a sender and the app address for Resend", () => {

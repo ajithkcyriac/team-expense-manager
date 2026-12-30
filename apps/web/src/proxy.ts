@@ -10,11 +10,18 @@ export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const https = request.headers.get("x-forwarded-proto") === "https" || request.nextUrl.protocol === "https:";
 
-  // Receipt photos go straight to the R2 bucket and are shown from it, so its host is allowed too.
+  // Receipt photos go straight to the bucket and are shown from it, so its host is allowed too.
   const bucket = (() => {
     try {
-      const host = process.env.S3_ENDPOINT ? new URL(process.env.S3_ENDPOINT).host : "";
-      return host ? ` https://${host} https://*.${host}` : "";
+      if (process.env.S3_ENDPOINT) {
+        const host = new URL(process.env.S3_ENDPOINT).host;
+        return ` https://${host} https://*.${host}`;
+      }
+      // Amazon S3: exactly this bucket's regional address, not every bucket on S3.
+      const name = process.env.S3_BUCKET ?? "";
+      const region = process.env.S3_REGION ?? "";
+      if (/^[a-z0-9-]{3,63}$/.test(name) && /^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) return ` https://${name}.s3.${region}.amazonaws.com`;
+      return "";
     } catch {
       return "";
     }
